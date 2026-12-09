@@ -17,7 +17,7 @@
     ["检测分流", "运行端子偏移案例，查看异常分数和候选区。"],
     ["人工复核", "核查图像证据，记录人工结论与原因。"],
     ["记录追溯", "对照同一任务的系统原判、人工结论和配置版本。"],
-    ["质量门控", "模拟过曝后补拍，按零件追溯两次检测。"],
+    ["过曝补拍", "模拟过曝后补拍，按零件追溯两次检测。"],
   ];
   const sceneAnnotations = {
     missing: [37, 53, 11, 18],
@@ -201,16 +201,16 @@
     </div><div class="device-list" aria-label="模拟设备状态">
       <span class="device-label">模拟设备</span>
       ${["相机就绪", "光源稳定", "夹具就位", "存储正常"].map((item) => `<span class="device"><i></i>${item}</span>`).join("")}
-    </div><div class="top-actions"><span class="mode-status"><i></i>竞赛演示</span>
+    </div><div class="top-actions"><span class="mode-status"><i></i>演示模式</span>
       ${document.fullscreenEnabled ? btn(document.fullscreenElement ? "退出全屏" : "全屏", "fullscreen") : ""}
-      ${btn("答辩演示", "demo", { kind: "primary" })}${btn("重置", "reset")}</div>`;
+      ${btn("一键演示", "demo", { kind: "primary" })}${btn("重置", "reset")}</div>`;
 
     const renderPage = {
       overview: viewOverview, models: viewModels, samples: viewSamples, detect: viewDetect,
       review: viewReview, history: viewHistory, changeover: viewChangeover, principles: viewPrinciples,
     }[id];
     page.innerHTML = `${savePending ? `<div class="notice" role="alert">浏览器未能保存本次操作。${btn("重试保存", "retry-save")}</div>` : ""}
-      ${renderPage()}<footer class="page-footer">微疵智检 <span>·</span> 竞赛演示 0.1.0 <span>·</span> 图像、评分、设备状态与耗时为演示示例</footer>`;
+      ${renderPage()}<footer class="page-footer">微疵智检 <span>·</span> 演示版本 0.1.0 <span>·</span> 图像、评分、设备状态与耗时均为演示数据</footer>`;
     tickDisplay();
   }
 
@@ -252,7 +252,7 @@
 
   function presentationAction(offerQuality = false) {
     const { inspection, quality, reshoot } = presentationTasks();
-    if (!inspection || inspection.status === "cancelled") return btn("开始答辩演示", "demo", { kind: "primary" });
+    if (!inspection || inspection.status === "cancelled") return btn("开始演示", "demo", { kind: "primary" });
     if (reshoot?.status === "completed") return btn("查看补拍链路", "open-history", { kind: "primary", value: reshoot.entityId });
     if (quality?.status === "completed" && reshoot?.status !== "running") {
       return btn("关联补拍", "reshoot", { kind: "primary", value: quality.id });
@@ -271,11 +271,11 @@
     const stages = presentationStages.map(([title, description], index) => `<div class="demo-stage${index === progress ? " is-active" : index < progress ? " is-done" : ""}"${index === progress ? ' aria-current="step"' : ""}>
       <span class="demo-stage-index" aria-hidden="true">${index < progress ? "✓" : String(index + 1).padStart(2, "0")}</span>
       <div><strong>${title}</strong>${compact ? "" : `<p>${description}</p>`}</div></div>`).join("");
-    const steps = `<div class="demo-guide${compact ? " is-compact" : ""}" aria-label="答辩演示步骤">${stages}</div>`;
-    if (compact) return `<section class="demo-strip" aria-label="答辩演示进度"><strong>答辩流程</strong>${steps}</section>`;
+    const steps = `<div class="demo-guide${compact ? " is-compact" : ""}" aria-label="检测流程演示步骤">${stages}</div>`;
+    if (compact) return `<section class="demo-strip" aria-label="检测流程演示进度"><strong>演示进度</strong>${steps}</section>`;
     return `<section class="demo-section" aria-labelledby="demo-title">
-      <div class="section-head"><div><h2 id="demo-title">答辩演示</h2><p>串联检测证据、人工结论和任务记录。</p></div>
-        <div class="demo-actions">${badge(progress === presentationStages.length ? "流程已完成" : "四步流程", "blue")}</div></div>${steps}</section>`;
+      <div class="section-head"><h2 id="demo-title">检测流程演示</h2>
+        ${progress === presentationStages.length ? badge("演示已完成", "green") : ""}</div>${steps}</section>`;
   }
 
   function hasPresentationTask(task) {
@@ -291,7 +291,7 @@
     return `<div class="competition-overview"><section class="hero">
       <div class="hero-copy">
         <span class="hero-tag"><i></i> 工业视觉质检工作台</span>
-        <h1>连接器少样本质检<br>与快速换型</h1>
+        <h1>连接器少样本异常检测<br>与快速换型</h1>
         <p>用少量正常件建立检测参照。先检查成像质量，再按异常分数分流，让质检员核验可疑区域、追溯判定依据。</p>
         <div class="hero-actions">${presentationAction()}<a class="btn btn-quiet" href="#principles">查看检测原理</a></div>
         <div class="hero-meta"><span><strong>${state.models.length}</strong> 个型号档案</span>
@@ -484,7 +484,10 @@
     const model = activeModel();
     const list = modelSamples(model.id);
     const draft = version(model, model.draftVersionId);
-    const config = draft ?? version(model, model.activeVersionId);
+    const live = version(model, model.activeVersionId);
+    const config = draft ?? live;
+    const bank = live ?? draft;
+    const bankNote = bank ? `${live ? "生效版本" : "草稿"} ${bank.id} · ${bank.bankReady ? "就绪" : "待建库"}` : "未配置";
     const selected = list.find((sample) => sample.id === ui.sampleId) ?? list[0];
     const image = selected?.images[ui.imageIndex] ?? selected?.images[0];
     const images = list.reduce((sum, sample) => sum + sample.images.length, 0);
@@ -493,18 +496,18 @@
       <span><strong>${sample.id}</strong><small>${sample.images.length} 张图像</small></span>${badge(sample.label, "green")}</button>`).join("");
     const linked = selected?.images.map((item) => `<tr><td class="mono">${selected.id}</td><td class="mono">${item.id}</td>
       <td>${escape(item.view)}</td><td>${escape(selected.source)}</td></tr>`).join("");
-    return `${heading("样本与建库", "按零件录入正常样本，查看图像关联，建立检测基准。", btn("录入内置样本", "add-sample", { kind: "primary" }))}
+    return `${heading("样本录入与建库", "按零件录入正常样本，查看图像关联，建立检测基准。", btn("录入内置样本", "add-sample", { kind: "primary" }))}
       <div class="metric-grid sample-metrics">
         ${metric("样本实体", num(list.length), "每个物理零件计为一个实体")}
         ${metric("样本图像", num(images), "多张图像可关联同一实体")}
-        ${metric("库内特征", num(config?.featureCount ?? 0), config ? `${config.id} · ${config.bankReady ? "就绪" : "待建库"}` : "未配置")}
+        ${metric("库内特征", num(bank?.featureCount ?? 0), bankNote)}
       </div>
       <div class="three-grid sample-layout">
         ${card("实体清单", queue ? `<div class="queue">${queue}</div>` : empty("当前型号没有录入样本。"))}
         ${card("样本图像", image ? `<div class="viewer sample-viewer"><div class="viewer-image"><img src="${image.src}" alt="${escape(image.view)}的正常连接器示意"></div></div>
           <div class="toolbar thumbnails">${selected.images.map((item, index) => `<button class="thumbnail${item.id === image.id ? " is-active" : ""}" type="button"
             data-action="sample-image" data-value="${index}" aria-pressed="${item.id === image.id}"><img src="${item.src}" alt=""><span>${escape(item.view)}</span></button>`).join("")}</div>
-          <p class="muted">离线样本记录共用代表性连接器图像。</p>` : empty("录入样本后可查看关联图像。"))}
+          <p class="muted">演示样本记录共用代表性连接器图像。</p>` : empty("录入样本后可查看关联图像。"))}
         ${card("特征库与阈值", `<dl class="detail-list">
           <div><dt>配置版本</dt><dd>${config?.id ?? "—"}${draft ? " 草稿" : ""}</dd></div>
           <div><dt>特征库</dt><dd>${badge(config?.bankReady ? "就绪" : "待建库", config?.bankReady ? "green" : "slate")}</dd></div>
